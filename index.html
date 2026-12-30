@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="離線音樂" />
+  <title>自用離線音樂</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js"></script>
+  <style>
+    :root { --bg: #0f1115; --card: #1a1d24; --primary: #fa2d48; --text: #fff; --sub: #9ba1a6; --border: #2a2e39; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, sans-serif; padding-top: env(safe-area-inset-top); padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
+    header { padding: 16px 20px; position: sticky; top: 0; background: rgba(15,17,21,0.9); backdrop-filter: blur(12px); z-index: 10; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    header h1 { margin: 0; font-size: 22px; }
+    .tab-content { display: none; padding: 16px 20px; }
+    .tab-content.active { display: block; }
+    .filter-pills { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 12px; }
+    .pill { background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 6px 14px; border-radius: 20px; font-size: 13px; white-space: nowrap; }
+    .pill.active { background: var(--primary); border-color: var(--primary); font-weight: 600; }
+    .song-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .song-cover { width: 48px; height: 48px; border-radius: 8px; background: #2c303a; object-fit: cover; flex-shrink: 0; }
+    .song-info { flex: 1; min-width: 0; }
+    .song-title { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .song-artist { font-size: 13px; color: var(--sub); margin-top: 3px; }
+    .icon-btn { background: none; border: none; color: var(--sub); font-size: 18px; padding: 8px; }
+    .icon-btn.fav { color: var(--primary); }
+    .box { background: var(--card); padding: 16px; border-radius: 12px; margin-bottom: 16px; }
+    input[type="text"], select { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 15px; margin-bottom: 10px; }
+    .btn { width: 100%; padding: 12px; border-radius: 8px; border: none; background: var(--primary); color: #fff; font-size: 15px; font-weight: 600; }
+    .mini-player { position: fixed; bottom: calc(60px + env(safe-area-inset-bottom)); left: 8px; right: 8px; background: rgba(34, 38, 48, 0.95); backdrop-filter: blur(15px); border-radius: 14px; padding: 8px 12px; display: flex; align-items: center; gap: 10px; z-index: 20; }
+    .mini-player img { width: 42px; height: 42px; border-radius: 6px; object-fit: cover; }
+    .full-player { position: fixed; inset: 0; background: var(--bg); z-index: 50; padding: calc(20px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)); display: none; flex-direction: column; justify-content: space-between; }
+    .full-player.open { display: flex; }
+    .big-cover { width: 100%; max-width: 260px; aspect-ratio: 1; border-radius: 16px; margin: 10px auto; object-fit: cover; }
+    .progress-bar { width: 100%; accent-color: var(--primary); margin: 12px 0 4px; }
+    .time-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); }
+    .controls-main { display: flex; justify-content: space-around; align-items: center; margin: 12px 0; }
+    .controls-sub { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--sub); }
+    nav { position: fixed; bottom: 0; left: 0; right: 0; height: calc(60px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: rgba(15,17,21,0.95); border-top: 1px solid var(--border); display: flex; justify-content: space-around; z-index: 30; }
+    nav button { background: none; border: none; color: var(--sub); font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+    nav button.active { color: var(--primary); font-weight: 600; }
+  </style>
+</head>
+<body>
+<header>
+  <h1 id="headerTitle">音樂庫</h1>
+  <span id="songCount" style="font-size: 13px; color: var(--sub);">0 首離線歌曲</span>
+</header>
+
+<div id="tab-library" class="tab-content active">
+  <div class="filter-pills">
+    <div class="pill active" onclick="setFilter('all', this)">全部</div>
+    <div class="pill" onclick="setFilter('fav', this)">❤️ 收藏</div>
+    <div class="pill" onclick="setFilter('artist', this)">演出者</div>
+    <div class="pill" onclick="setFilter('genre', this)">類型</div>
+    <div class="pill" onclick="setFilter('folder', this)">資料夾</div>
+    <div class="pill" onclick="setFilter('playlist', this)">播放清單</div>
+  </div>
+  <div id="subGroupBar" style="margin-bottom: 10px;"></div>
+  <div id="songList"></div>
+</div>
+
+<div id="tab-search" class="tab-content">
+  <div class="box">
+    <label style="font-size: 12px; color: var(--sub);">雲端抓歌伺服器網址（已自動綁定）</label>
+    <input type="text" id="apiBaseUrl" value="https://music-api-188o.onrender.com" onchange="saveApiUrl()" />
+    <div style="display: flex; gap: 8px;">
+      <select id="searchPlatform" style="width: 35%;"><option value="youtube">YouTube</option><option value="bilibili">Bilibili</option></select>
+      <input type="text" id="searchInput" placeholder="輸入歌名或歌手..." style="width: 65%;" />
+    </div>
+    <button class="btn" id="searchBtn" onclick="searchOnline()">搜尋音樂</button>
+  </div>
+  <div id="searchResults"></div>
+</div>
+
+<div id="tab-import" class="tab-content">
+  <div class="box">
+    <h3 style="margin-top:0;">從 iPhone「檔案」匯入音樂</h3>
+    <p style="font-size: 13px; color: var(--sub);">支援 MP3、M4A、AAC、WAV、FLAC，自動讀取封面並存入離線空間。</p>
+    <input type="text" id="importFolderTag" placeholder="資料夾名稱（選填，預設：本機匯入）" />
+    <input type="file" id="fileInput" accept="audio/*,.flac,.m4a,.mp3,.wav,.aac" multiple style="display:none" onchange="handleFiles(this.files)" />
+    <button class="btn" onclick="document.getElementById('fileInput').click()">選擇音樂檔案</button>
+    <p id="importStatus" style="font-size: 13px; color: #4cd964; margin-bottom: 0;"></p>
+  </div>
+  <div class="box">
+    <h3 style="margin-top:0;">建立播放清單</h3>
+    <div style="display: flex; gap: 8px;">
+      <input type="text" id="newPlaylistName" placeholder="輸入播放清單名稱..." style="margin:0;" />
+      <button class="btn" style="width: auto; white-space: nowrap;" onclick="createPlaylist()">建立</button>
+    </div>
+  </div>
+</div>
+
+<div class="mini-player" onclick="openFullPlayer()">
+  <img id="miniCover" src="" />
+  <div class="song-info">
+    <div class="song-title" id="miniTitle">尚未播放音樂</div>
+    <div class="song-artist" id="miniArtist">點擊歌曲開始離線播放</div>
+  </div>
+  <button class="icon-btn" onclick="event.stopPropagation(); togglePlay()" id="miniPlayBtn" style="font-size: 24px; color: #fff;">▶</button>
+  <button class="icon-btn" onclick="event.stopPropagation(); playNext()" style="font-size: 20px; color: #fff;">⏭</button>
+</div>
+
+<div class="full-player" id="fullPlayer">
+  <div style="display: flex; justify-content: space-between; align-items: center;">
+    <button class="icon-btn" onclick="closeFullPlayer()" style="font-size: 24px; color: #fff;">⌄</button>
+    <span style="font-size: 13px; color: var(--sub);">正在播放</span>
+    <button class="icon-btn" onclick="addCurrentToPlaylist()" style="font-size: 16px; color: #fff;">＋清單</button>
+  </div>
+  <img id="fullCover" class="big-cover" src="" />
+  <div>
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <div style="min-width: 0;">
+        <div id="fullTitle" style="font-size: 20px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">未播放</div>
+        <div id="fullArtist" style="font-size: 15px; color: var(--sub); margin-top: 4px;">-</div>
+      </div>
+      <button class="icon-btn" id="fullFavBtn" onclick="toggleCurrentFav()" style="font-size: 24px;">♡</button>
+    </div>
+    <input type="range" id="progressBar" class="progress-bar" value="0" min="0" max="100" oninput="seekAudio(this.value)" />
+    <div class="time-row"><span id="currentTime">0:00</span><span id="totalTime">0:00</span></div>
+    <div class="controls-main">
+      <button class="icon-btn" onclick="seekRelative(-15)" style="font-size: 15px;">↺15s</button>
+      <button class="icon-btn" onclick="playPrev()" style="font-size: 28px; color: #fff;">⏮</button>
+      <button class="icon-btn" onclick="togglePlay()" id="fullPlayBtn" style="font-size: 44px; color: #fff;">▶</button>
+      <button class="icon-btn" onclick="playNext()" style="font-size: 28px; color: #fff;">⏭</button>
+      <button class="icon-btn" onclick="seekRelative(15)" style="font-size: 15px;">15s↻</button>
+    </div>
+    <div class="controls-sub">
+      <button class="icon-btn" id="shuffleBtn" onclick="toggleShuffle()" style="font-size:13px;">🔀 隨機: 關</button>
+      <button class="icon-btn" id="loopBtn" onclick="toggleLoop()" style="font-size:13px;">🔁 循環: 全部</button>
+      <button class="icon-btn" id="speedBtn" onclick="cycleSpeed()" style="font-size:13px;">⚡ 1.0x</button>
+      <button class="icon-btn" id="sleepBtn" onclick="cycleSleepTimer()" style="font-size:13px;">⏱ 睡眠</button>
+    </div>
+  </div>
+</div>
+
+<nav>
+  <button class="active" onclick="switchTab('library', '音樂庫', this)"><span>🎵</span>音樂庫</button>
+  <button onclick="switchTab('search', '搜尋下載', this)"><span>🔍</span>搜尋下載</button>
+  <button onclick="switchTab('import', '匯入管理', this)"><span>📁</span>匯入管理</button>
+</nav>
+<audio id="audioPlayer" playsinline></audio>
+
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(function() {});
+}
+
+var db;
+var req = indexedDB.open('OfflineMusicDB', 1);
+req.onupgradeneeded = function(e) {
+  db = e.target.result;
+  if (!db.objectStoreNames.contains('songs')) {
+    db.createObjectStore('songs', { keyPath: 'id' });
+  }
+};
+req.onsuccess = function(e) {
+  db = e.target.result;
+  loadSongsFromDB();
+};
+
+var allSongs = [];
+var currentQueue = [];
+var currentIndex = -1;
+var currentFilter = 'all';
+var currentSubValue = null;
+var isShuffle = false;
+var loopMode = 'all';
+var playbackSpeeds = [1.0, 1.25, 1.5, 2.0, 0.75];
+var speedIdx = 0;
+var sleepTimeout = null;
+var playlists = JSON.parse(localStorage.getItem('playlists') || '{}');
+
+var audio = document.getElementById('audioPlayer');
+var defaultCover = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100'><rect width='100' height='100' fill='%232c303a'/><text x='50%' y='55%' dominant-baseline='middle' text-anchor='middle' font-size='40'>🎵</text></svg>";
+document.getElementById('miniCover').src = defaultCover;
+
+var savedUrl = localStorage.getItem('apiBaseUrl') || 'https://music-api-188o.onrender.com';
+document.getElementById('apiBaseUrl').value = savedUrl;
+
+function saveApiUrl() {
+  var val = document.getElementById('apiBaseUrl').value.trim();
+  while (val.endsWith('/')) val = val.slice(0, -1);
+  localStorage.setItem('apiBaseUrl', val);
+}
+
+function loadSongsFromDB() {
+  db.transaction('songs', 'readonly').objectStore('songs').getAll().onsuccess = function(e) {
+    allSongs = e.target.result || [];
+    document.getElementById('songCount').innerText = allSongs.length + ' 首離線歌曲';
+    renderLibrary();
+  };
+}
+
+function switchTab(tabId, title, btn) {
+  document.querySelectorAll('.tab-content').forEach(function(el) { el.classList.remove('active'); });
+  document.getElementById('tab-' + tabId).classList.add('active');
+  document.getElementById('headerTitle').innerText = title;
+  document.querySelectorAll('nav button').forEach(function(b) { b.classList.remove('active'); });
+  btn.classList.add('active');
+}
+
+function setFilter(type, el) {
+  currentFilter = type;
+  currentSubValue = null;
+  document.querySelectorAll('.pill').forEach(function(p) { p.classList.remove('active'); });
+  el.classList.add('active');
+  renderLibrary();
+}
+
+function renderLibrary() {
+  var listEl = document.getElementById('songList');
+  var subBar = document.getElementById('subGroupBar');
+  subBar.innerHTML = '';
+  var filtered = allSongs.slice();
+
+  if (currentFilter === 'fav') {
+    filtered = allSongs.filter(function(s) { return s.favorite; });
+  } else if (currentFilter === 'artist' || currentFilter === 'genre' || currentFilter === 'folder') {
+    var groups = Array.from(new Set(allSongs.map(function(s) { return s[currentFilter] || '未分類'; })));
+    if (!currentSubValue && groups.length > 0) currentSubValue = groups[0];
+    subBar.innerHTML = groups.map(function(g) {
+      var cls = g === currentSubValue ? 'pill active' : 'pill';
+      return '<button class="' + cls + '" style="margin:0 6px 6px 0;" onclick="selectSubGroup(\'' + g.replace(/'/g, "\\'") + '\')">' + g + '</button>';
+    }).join('');
+    filtered = allSongs.filter(function(s) { return (s[currentFilter] || '未分類') === currentSubValue; });
+  } else if (currentFilter === 'playlist') {
+    var pNames = Object.keys(playlists);
+    if (!currentSubValue && pNames.length > 0) currentSubValue = pNames[0];
+    subBar.innerHTML = pNames.map(function(p) {
+      var cls = p === currentSubValue ? 'pill active' : 'pill';
+      return '<button class="' + cls + '" style="margin:0 6px 6px 0;" onclick="selectSubGroup(\'' + p.replace(/'/g, "\\'") + '\')">' + p + '</button>';
+    }).join('');
+    var targetIds = playlists[currentSubValue] || [];
+    filtered = allSongs.filter(function(s) { return targetIds.includes(s.id); });
+  }
+
+  currentQueue = filtered;
+  if (filtered.length === 0) {
+    listEl.innerHTML = '<p style="color:var(--sub); text-align:center; margin-top:40px;">目前沒有歌曲，請前往「搜尋下載」或「匯入管理」新增音樂。</p>';
+    return;
+  }
+
+  listEl.innerHTML = filtered.map(function(song, idx) {
+    var favCls = song.favorite ? 'icon-btn fav' : 'icon-btn';
+    var favIcon = song.favorite ? '♥' : '♡';
+    var coverImg = song.cover || defaultCover;
+    return '<div class="song-item" onclick="playSongAtIndex(' + idx + ')">' +
+      '<img class="song-cover" src="' + coverImg + '" />' +
+      '<div class="song-info">' +
+        '<div class="song-title">' + song.title + '</div>' +
+        '<div class="song-artist">' + song.artist + ' · ' + (song.folder || '本機') + '</div>' +
+      '</div>' +
+      '<button class="' + favCls + '" onclick="event.stopPropagation(); toggleFav(\'' + song.id + '\')">' + favIcon + '</button>' +
+      '<button class="icon-btn" onclick="event.stopPropagation(); deleteSong(\'' + song.id + '\')">🗑</button>' +
+    '</div>';
+  }).join('');
+}
+
+function selectSubGroup(val) { currentSubValue = val; renderLibrary(); }
+
+function playSongAtIndex(idx) {
+  if (idx < 0 || idx >= currentQueue.length) return;
+  currentIndex = idx;
+  var song = currentQueue[currentIndex];
+  audio.src = URL.createObjectURL(song.blob);
+  audio.playbackRate = playbackSpeeds[speedIdx];
+  audio.play();
+
+  var cover = song.cover || defaultCover;
+  document.getElementById('miniCover').src = cover;
+  document.getElementById('fullCover').src = cover;
+  document.getElementById('miniTitle').innerText = song.title;
+  document.getElementById('fullTitle').innerText = song.title;
+  document.getElementById('miniArtist').innerText = song.artist;
+  document.getElementById('fullArtist').innerText = song.artist;
+  document.getElementById('fullFavBtn').innerText = song.favorite ? '♥' : '♡';
+  document.getElementById('fullFavBtn').style.color = song.favorite ? 'var(--primary)' : '#fff';
+  updatePlayButtons(true);
+
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: song.title,
+      artist: song.artist,
+      album: song.album || '離線音樂',
+      artwork: [{ src: cover, sizes: '512x512', type: 'image/png' }]
+    });
+    navigator.mediaSession.setActionHandler('play', function() { audio.play(); updatePlayButtons(true); });
+    navigator.mediaSession.setActionHandler('pause', function() { audio.pause(); updatePlayButtons(false); });
+    navigator.mediaSession.setActionHandler('previoustrack', playPrev);
+    navigator.mediaSession.setActionHandler('nexttrack', playNext);
+  }
+}
+
+function togglePlay() {
+  if (!audio.src) return;
+  if (audio.paused) { audio.play(); updatePlayButtons(true); }
+  else { audio.pause(); updatePlayButtons(false); }
+}
+
+function updatePlayButtons(isPlaying) {
+  var icon = isPlaying ? '⏸' : '▶';
+  document.getElementById('miniPlayBtn').innerText = icon;
+  document.getElementById('fullPlayBtn').innerText = icon;
+}
+
+function playNext() {
+  if (currentQueue.length > 0) {
+    var nextIdx = isShuffle ? Math.floor(Math.random() * currentQueue.length) : (currentIndex + 1) % currentQueue.length;
+    playSongAtIndex(nextIdx);
+  }
+}
+
+function playPrev() {
+  if (currentQueue.length > 0) {
+    if (audio.currentTime > 3) audio.currentTime = 0;
+    else playSongAtIndex((currentIndex - 1 + currentQueue.length) % currentQueue.length);
+  }
+}
+
+audio.addEventListener('ended', function() {
+  if (loopMode === 'one') { audio.currentTime = 0; audio.play(); }
+  else playNext();
+});
+
+audio.addEventListener('timeupdate', function() {
+  if (!audio.duration) return;
+  document.getElementById('progressBar').value = (audio.currentTime / audio.duration) * 100;
+  document.getElementById('currentTime').innerText = formatTime(audio.currentTime);
+  document.getElementById('totalTime').innerText = formatTime(audio.duration);
+});
+
+function seekAudio(val) { if (audio.duration) audio.currentTime = (val / 100) * audio.duration; }
+function seekRelative(sec) { if (audio.duration) audio.currentTime = Math.max(0, Math.min(audio.duration, audio.currentTime + sec)); }
+function formatTime(sec) {
+  var m = Math.floor(sec / 60);
+  var s = Math.floor(sec % 60).toString().padStart(2, '0');
+  return m + ':' + s;
+}
+function toggleShuffle() { isShuffle = !isShuffle; document.getElementById('shuffleBtn').innerText = '🔀 隨機: ' + (isShuffle ? '開' : '關'); }
+function toggleLoop() { loopMode = loopMode === 'all' ? 'one' : 'all'; document.getElementById('loopBtn').innerText = '🔁 循環: ' + (loopMode === 'one' ? '單曲' : '全部'); }
+function cycleSpeed() { speedIdx = (speedIdx + 1) % playbackSpeeds.length; audio.playbackRate = playbackSpeeds[speedIdx]; document.getElementById('speedBtn').innerText = '⚡ ' + playbackSpeeds[speedIdx] + 'x'; }
+
+function cycleSleepTimer() {
+  if (sleepTimeout) {
+    clearTimeout(sleepTimeout);
+    sleepTimeout = null;
+    document.getElementById('sleepBtn').innerText = '⏱ 睡眠';
+    return alert('已取消睡眠計時');
+  }
+  var mins = prompt('設定幾分鐘後自動暫停播放？', '30');
+  if (mins && !isNaN(mins)) {
+    sleepTimeout = setTimeout(function() {
+      audio.pause();
+      updatePlayButtons(false);
+      sleepTimeout = null;
+      document.getElementById('sleepBtn').innerText = '⏱ 睡眠';
+    }, Number(mins) * 60000);
+    document.getElementById('sleepBtn').innerText = '⏱ ' + mins + '分';
+  }
+}
+
+function toggleFav(id) {
+  var song = allSongs.find(function(s) { return s.id === id; });
+  if (!song) return;
+  song.favorite = !song.favorite;
+  db.transaction('songs', 'readwrite').objectStore('songs').put(song).onsuccess = function() { loadSongsFromDB(); };
+}
+function toggleCurrentFav() { if (currentQueue[currentIndex]) toggleFav(currentQueue[currentIndex].id); }
+
+function createPlaylist() {
+  var name = document.getElementById('newPlaylistName').value.trim();
+  if (!name) return;
+  if (!playlists[name]) playlists[name] = [];
+  localStorage.setItem('playlists', JSON.stringify(playlists));
+  document.getElementById('newPlaylistName').value = '';
+  alert('已建立「' + name + '」');
+}
+
+function addCurrentToPlaylist() {
+  var song = currentQueue[currentIndex];
+  var names = Object.keys(playlists);
+  if (!song || names.length === 0) return alert('請先至「匯入管理」建立播放清單');
+  var target = prompt('輸入播放清單名稱（' + names.join(', ') + '）：', names[0]);
+  if (target && playlists[target]) {
+    if (!playlists[target].includes(song.id)) playlists[target].push(song.id);
+    localStorage.setItem('playlists', JSON.stringify(playlists));
+    alert('已加入');
+  }
+}
+
+function deleteSong(id) {
+  if (confirm('確定刪除此離線歌曲？')) {
+    db.transaction('songs', 'readwrite').objectStore('songs').delete(id).onsuccess = function() { loadSongsFromDB(); };
+  }
+}
+
+function stripExt(filename) {
+  var dotIdx = filename.lastIndexOf('.');
+  return dotIdx > 0 ? filename.substring(0, dotIdx) : filename;
+}
+
+function handleFiles(files) {
+  var folderName = document.getElementById('importFolderTag').value.trim() || '本機匯入';
+  var statusEl = document.getElementById('importStatus');
+  var count = 0;
+  Array.from(files).forEach(function(file) {
+    window.jsmediatags.read(file, {
+      onSuccess: function(tag) {
+        var t = tag.tags;
+        var coverBase64 = null;
+        if (t.picture) {
+          var str = "";
+          for (var i = 0; i < t.picture.data.length; i++) str += String.fromCharCode(t.picture.data[i]);
+          coverBase64 = 'data:' + t.picture.format + ';base64,' + window.btoa(str);
+        }
+        saveSongToDB({
+          id: 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          title: t.title || stripExt(file.name),
+          artist: t.artist || '未知演出者',
+          album: t.album || '未知專輯',
+          genre: t.genre || '一般',
+          folder: folderName,
+          cover: coverBase64,
+          favorite: false,
+          blob: file
+        });
+        statusEl.innerText = '已成功匯入 ' + (++count) + ' 首歌曲！';
+      },
+      onError: function() {
+        saveSongToDB({
+          id: 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          title: stripExt(file.name),
+          artist: '未知演出者',
+          album: '未知專輯',
+          genre: '一般',
+          folder: folderName,
+          cover: null,
+          favorite: false,
+          blob: file
+        });
+        statusEl.innerText = '已成功匯入 ' + (++count) + ' 首歌曲！';
+      }
+    });
+  });
+}
+
+function saveSongToDB(songObj) {
+  db.transaction('songs', 'readwrite').objectStore('songs').put(songObj).onsuccess = function() { loadSongsFromDB(); };
+}
+
+var lastSearchResults = [];
+
+async function searchOnline() {
+  var api = document.getElementById('apiBaseUrl').value.trim();
+  while (api.endsWith('/')) api = api.slice(0, -1);
+  var q = document.getElementById('searchInput').value.trim();
+  var platform = document.getElementById('searchPlatform').value;
+  if (!api || !q) return alert('請填寫 API 網址與搜尋關鍵字');
+
+  var btn = document.getElementById('searchBtn');
+  var resDiv = document.getElementById('searchResults');
+  btn.disabled = true;
+  btn.innerText = '搜尋中（首次喚醒約需 30 秒）...';
+  resDiv.innerHTML = '';
+
+  try {
+    var resp = await fetch(api + '/search?q=' + encodeURIComponent(q) + '&platform=' + platform);
+    var data = await resp.json();
+    lastSearchResults = data.results || [];
+    resDiv.innerHTML = lastSearchResults.map(function(item, idx) {
+      var coverImg = item.thumbnail || defaultCover;
+      return '<div class="song-item">' +
+        '<img class="song-cover" src="' + coverImg + '" />' +
+        '<div class="song-info">' +
+          '<div class="song-title">' + item.title + '</div>' +
+          '<div class="song-artist">' + item.uploader + '</div>' +
+        '</div>' +
+        '<button class="pill active" id="dl-btn-' + idx + '" onclick="downloadTrack(' + idx + ')">下載</button>' +
+      '</div>';
+    }).join('');
+  } catch (err) {
+    resDiv.innerHTML = '<p style="color:var(--primary);">連線失敗，請稍等 30 秒讓雲端主機喚醒後再按一次搜尋。</p>';
+  } finally {
+    btn.disabled = false;
+    btn.innerText = '搜尋音樂';
+  }
+}
+
+async function downloadTrack(idx) {
+  var item = lastSearchResults[idx];
+  if (!item) return;
+  var api = document.getElementById('apiBaseUrl').value.trim();
+  while (api.endsWith('/')) api = api.slice(0, -1);
+  var btn = document.getElementById('dl-btn-' + idx);
+  btn.disabled = true;
+  btn.innerText = '轉檔中...';
+
+  try {
+    var resp = await fetch(api + '/download?url=' + encodeURIComponent(item.url));
+    if (!resp.ok) throw new Error();
+    var blob = await resp.blob();
+    saveSongToDB({
+      id: 'dl_' + item.id + '_' + Date.now(),
+      title: item.title,
+      artist: item.uploader || '網路下載',
+      album: item.platform,
+      genre: '線上下載',
+      folder: item.platform,
+      cover: item.thumbnail || null,
+      favorite: false,
+      blob: blob
+    });
+    btn.innerText = '已儲存 ✓';
+    btn.style.background = '#28a745';
+  } catch (err) {
+    btn.disabled = false;
+    btn.innerText = '重試';
+    alert('下載失敗，請再試一次');
+  }
+}
+
+function openFullPlayer() { document.getElementById('fullPlayer').classList.add('open'); }
+function closeFullPlayer() { document.getElementById('fullPlayer').classList.remove('open'); }
+</script>
+</body>
+</html>
